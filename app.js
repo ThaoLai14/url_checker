@@ -86,57 +86,112 @@ function updateCounter() {
 
 /* ---------- Core check ---------- */
 
-// Endpoint proxy công khai đọc được mã HTTP thật của URL đích.
-const ACCURATE_ENDPOINT = "https://api.allorigins.win/get?url=";
+// Danh sách proxy công khai thử nối tiếp (fallback). allorigins/get cho
+// biết ĐÚNG mã HTTP của URL đích qua trường status.http_code; các proxy
+// còn lại chuyển tiếp status của đích vào res.status.
+const PROXY_CHAIN = [
+  {
+    name: "allorigins",
+    build: (u) => "https://api.allorigins.win/get?url=" + encodeURIComponent(u),
+    parse: async (res) => {
+      if (!res.ok) throw new Error("proxy_" + res.status);
+      const data = await res.json();
+      const code = data && data.status ? data.status.http_code : 0;
+      if (!code) throw new Error("no_code");
+      return code; // mã HTTP thật của đích (0 = không kết nối được)
+    },
+  },
+  {
+    name: "codetabs",
+    build: (u) => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u),
+    parse: async (res) => res.status,
+  },
+  {
+    name: "corsproxy",
+    build: (u) => "https://corsproxy.io/?url=" + encodeURIComponent(u),
+    parse: async (res) => res.status,
+  },
+];
 
 function classifyCode(code) {
   // 2xx/3xx => sống; 4xx/5xx => chết.
   return code >= 200 && code < 400 ? "alive" : "dead";
 }
 
-async function checkUrl(url, timeoutMs, mode, customProxy) {
-  const start = performance.now();
+async function fetchWithTimeout(url, opts, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const elapsed = () => Math.round(performance.now() - start);
-
   try {
-    // ---- Chế độ CHÍNH XÁC: đọc đúng mã HTTP qua allorigins ----
-    if (mode === "accurate") {
-      const api = ACCURATE_ENDPOINT + encodeURIComponent(url);
-      const res = await fetch(api, { signal: controller.signal, cache: "no-store" });
-      clearTimeout(timer);
-      if (!res.ok) {
-        return { status: "unknown", httpCode: null, ms: elapsed(),
-          note: `Proxy lỗi (${res.status}). Thử lại hoặc đổi chế độ.` };
-      }
-      const data = await res.json();
-      const code = data && data.status ? data.status.http_code : 0;
+    return await fetch(url, { ...opts, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkAccurate(url, timeoutMs) {
+  const start = performance.now();
+  const elapsed = () => Math.round(performance.now() - start);
+  let lastErr = "";
+
+  for (const proxy of PROXY_CHAIN) {
+    try {
+      const res = await fetchWithTimeout(
+        proxy.build(url),
+        { cache: "no-store", redirect: "follow", mode: "cors" },
+        timeoutMs
+      );
+      const code = await proxy.parse(res);
       if (!code || code === 0) {
         return { status: "dead", httpCode: null, ms: elapsed(),
           note: "Không kết nối được tới máy chủ đích (DNS/mạng)." };
       }
-      return { status: classifyCode(code), httpCode: code, ms: elapsed(),
-        note: classifyCode(code) === "alive" ? "Máy chủ phản hồi thành công." : `Máy chủ trả về ${code}.` };
+      const st = classifyCode(code);
+      return { status: st, httpCode: code, ms: elapsed(),
+        note: (st === "alive" ? "Máy chủ phản hồi thành công." : `Máy chủ trả về ${code}.`) +
+              ` (qua ${proxy.name})` };
+    } catch (err) {
+      lastErr = err && err.name === "AbortError" ? "timeout" : (err && err.message) || "error";
+      // thử proxy tiếp theo
     }
+  }
 
+  // Tất cả proxy đều thất bại -> KHÔNG kết luận link chết.
+  return { status: "unknown", httpCode: null, ms: elapsed(),
+    note: `Không xác định được — các proxy công khai đang quá tải/chặn (${lastErr}). ` +
+          `Thử lại sau, hoặc dùng chế độ Nhanh / Proxy tùy chỉnh.` };
+}
+
+async function checkUrl(url, timeoutMs, mode, customProxy) {
+  const start = performance.now();
+  const elapsed = () => Math.round(performance.now() - start);
+
+  // ---- Chế độ CHÍNH XÁC: fallback qua nhiều proxy để đọc mã HTTP thật ----
+  if (mode === "accurate") {
+    return checkAccurate(url, timeoutMs);
+  }
+
+  try {
     // ---- Proxy tùy chỉnh: dùng res.status ----
     if (mode === "custom" && customProxy) {
-      const res = await fetch(customProxy + encodeURIComponent(url),
-        { signal: controller.signal, cache: "no-store", redirect: "follow", mode: "cors" });
-      clearTimeout(timer);
+      const res = await fetchWithTimeout(
+        customProxy + encodeURIComponent(url),
+        { cache: "no-store", redirect: "follow", mode: "cors" },
+        timeoutMs
+      );
       const code = res.status;
       return { status: classifyCode(code), httpCode: code, ms: elapsed(),
         note: classifyCode(code) === "alive" ? "Phản hồi thành công qua proxy." : `Server trả về ${code}.` };
     }
 
     // ---- Chế độ NHANH: no-cors (chỉ biết sống/chết) ----
-    await fetch(url, { signal: controller.signal, cache: "no-store", redirect: "follow", mode: "no-cors" });
-    clearTimeout(timer);
+    await fetchWithTimeout(
+      url,
+      { cache: "no-store", redirect: "follow", mode: "no-cors" },
+      timeoutMs
+    );
     return { status: "alive", httpCode: null, ms: elapsed(),
       note: "Kết nối được (no-cors — KHÔNG đọc được mã HTTP, không bắt được 404)." };
   } catch (err) {
-    clearTimeout(timer);
     const aborted = err.name === "AbortError";
     return {
       status: "dead",
