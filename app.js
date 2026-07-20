@@ -20,7 +20,9 @@ const el = {
   counter: $("counter"),
   timeout: $("timeout"),
   concurrency: $("concurrency"),
+  mode: $("mode"),
   proxy: $("proxy"),
+  proxyField: $("proxyField"),
   run: $("run"),
   donut: $("donut"),
   donutPct: $("donutPct"),
@@ -84,50 +86,62 @@ function updateCounter() {
 
 /* ---------- Core check ---------- */
 
-async function checkUrl(url, timeoutMs, proxy) {
+// Endpoint proxy công khai đọc được mã HTTP thật của URL đích.
+const ACCURATE_ENDPOINT = "https://api.allorigins.win/get?url=";
+
+function classifyCode(code) {
+  // 2xx/3xx => sống; 4xx/5xx => chết.
+  return code >= 200 && code < 400 ? "alive" : "dead";
+}
+
+async function checkUrl(url, timeoutMs, mode, customProxy) {
   const start = performance.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  const target = proxy ? proxy + encodeURIComponent(url) : url;
-  const opts = {
-    signal: controller.signal,
-    redirect: "follow",
-    cache: "no-store",
-    mode: proxy ? "cors" : "no-cors",
-  };
+  const elapsed = () => Math.round(performance.now() - start);
 
   try {
-    const res = await fetch(target, opts);
-    const ms = Math.round(performance.now() - start);
-    clearTimeout(timer);
-
-    if (proxy) {
-      const code = res.status;
-      const ok = code >= 200 && code < 400;
-      return {
-        status: ok ? "alive" : "dead",
-        httpCode: code,
-        ms,
-        note: ok ? "Phản hồi thành công qua proxy" : `Server trả về ${code}`,
-      };
+    // ---- Chế độ CHÍNH XÁC: đọc đúng mã HTTP qua allorigins ----
+    if (mode === "accurate") {
+      const api = ACCURATE_ENDPOINT + encodeURIComponent(url);
+      const res = await fetch(api, { signal: controller.signal, cache: "no-store" });
+      clearTimeout(timer);
+      if (!res.ok) {
+        return { status: "unknown", httpCode: null, ms: elapsed(),
+          note: `Proxy lỗi (${res.status}). Thử lại hoặc đổi chế độ.` };
+      }
+      const data = await res.json();
+      const code = data && data.status ? data.status.http_code : 0;
+      if (!code || code === 0) {
+        return { status: "dead", httpCode: null, ms: elapsed(),
+          note: "Không kết nối được tới máy chủ đích (DNS/mạng)." };
+      }
+      return { status: classifyCode(code), httpCode: code, ms: elapsed(),
+        note: classifyCode(code) === "alive" ? "Máy chủ phản hồi thành công." : `Máy chủ trả về ${code}.` };
     }
 
-    // no-cors => opaque response. Resolve nghĩa là kết nối được.
-    return {
-      status: "alive",
-      httpCode: null,
-      ms,
-      note: "Kết nối được (chế độ no-cors, không đọc được mã HTTP)",
-    };
+    // ---- Proxy tùy chỉnh: dùng res.status ----
+    if (mode === "custom" && customProxy) {
+      const res = await fetch(customProxy + encodeURIComponent(url),
+        { signal: controller.signal, cache: "no-store", redirect: "follow", mode: "cors" });
+      clearTimeout(timer);
+      const code = res.status;
+      return { status: classifyCode(code), httpCode: code, ms: elapsed(),
+        note: classifyCode(code) === "alive" ? "Phản hồi thành công qua proxy." : `Server trả về ${code}.` };
+    }
+
+    // ---- Chế độ NHANH: no-cors (chỉ biết sống/chết) ----
+    await fetch(url, { signal: controller.signal, cache: "no-store", redirect: "follow", mode: "no-cors" });
+    clearTimeout(timer);
+    return { status: "alive", httpCode: null, ms: elapsed(),
+      note: "Kết nối được (no-cors — KHÔNG đọc được mã HTTP, không bắt được 404)." };
   } catch (err) {
-    const ms = Math.round(performance.now() - start);
     clearTimeout(timer);
     const aborted = err.name === "AbortError";
     return {
       status: "dead",
       httpCode: null,
-      ms,
+      ms: elapsed(),
       note: aborted
         ? `Hết thời gian chờ (> ${timeoutMs} ms)`
         : "Không kết nối được (DNS lỗi / từ chối kết nối / mạng)",
@@ -241,7 +255,8 @@ async function run() {
   const invalid = urls.filter((u) => !isValidUrl(u));
   const timeoutMs = Math.max(1000, parseInt(el.timeout.value, 10) || 8000);
   const concurrency = Math.min(20, Math.max(1, parseInt(el.concurrency.value, 10) || 6));
-  const proxy = el.proxy.value.trim();
+  const mode = el.mode.value;
+  const customProxy = el.proxy.value.trim();
 
   running = true;
   el.run.disabled = true;
@@ -265,7 +280,7 @@ async function run() {
     concurrency,
     async (r) => {
       if (r.status === "unknown") return; // invalid, skip
-      const out = await checkUrl(r.url, timeoutMs, proxy);
+      const out = await checkUrl(r.url, timeoutMs, mode, customProxy);
       Object.assign(r, out);
       renderTable();
       updateSummary();
@@ -283,7 +298,7 @@ async function run() {
   el.progressLabel.textContent =
     `Hoàn tất: ${alive} sống · ${dead} chết` +
     (invalid.length ? ` · ${invalid.length} URL không hợp lệ` : "") +
-    (proxy ? "" : " · (no-cors: mã HTTP không khả dụng)");
+    (mode === "fast" ? " · (no-cors: mã HTTP không khả dụng)" : "");
 }
 
 function toggleExports(disabled) {
@@ -406,6 +421,10 @@ const SAMPLE = [
 
 el.run.addEventListener("click", run);
 el.urls.addEventListener("input", updateCounter);
+
+el.mode.addEventListener("change", () => {
+  el.proxyField.hidden = el.mode.value !== "custom";
+});
 
 el.sample.addEventListener("click", () => {
   el.urls.value = SAMPLE;

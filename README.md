@@ -20,10 +20,11 @@ Công cụ **client-side only** kiểm tra một hoặc nhiều URL còn **sốn
 
 ## Lưu ý kỹ thuật (quan trọng)
 
-Vì chạy hoàn toàn phía client, trình duyệt bị giới hạn bởi **CORS**:
+Vì chạy hoàn toàn phía client, trình duyệt bị giới hạn bởi **CORS**. App có 3 chế độ (ở phần *Tùy chọn nâng cao*):
 
-- **Mặc định (no-cors):** phát hiện được URL *kết nối được* (sống) hay *không kết nối được* (chết — DNS lỗi, từ chối kết nối, timeout). **Không đọc được mã HTTP thật** (ví dụ một trang trả về 404 vẫn có thể hiện là "sống" vì server vẫn phản hồi).
-- **Có CORS proxy (tùy chọn):** điền proxy ở phần *Tùy chọn nâng cao* để lấy **đúng mã HTTP** (2xx/3xx = sống, 4xx/5xx = chết). Ví dụ proxy công khai:
+- **Chính xác (mặc định):** đi qua proxy công khai [allorigins](https://allorigins.win/) để đọc **đúng mã HTTP thật**. Nhờ vậy trang trả về **404/500 được nhận diện là CHẾT**. Cần kết nối Internet tới proxy.
+- **Nhanh (no-cors):** chỉ phát hiện *kết nối được (sống)* hay *không (chết — DNS lỗi, từ chối kết nối, timeout)*. **Không đọc được mã HTTP** → một trang 404 vẫn có thể hiện "sống" vì server vẫn phản hồi. Dùng khi cần tốc độ và không quan tâm mã HTTP.
+- **Proxy tùy chỉnh:** tự điền proxy riêng để lấy mã HTTP, ví dụ:
   - `https://corsproxy.io/?url=`
   - `https://api.allorigins.win/raw?url=`
 

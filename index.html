@@ -50,9 +50,18 @@
               <input type="number" id="concurrency" value="6" min="1" max="20" />
             </label>
             <label class="proxy-field">
-              CORS proxy (tùy chọn — để lấy đúng mã trạng thái HTTP)
+              Chế độ kiểm tra
+              <select id="mode">
+                <option value="accurate">Chính xác — đọc đúng mã HTTP (qua proxy công khai)</option>
+                <option value="fast">Nhanh — no-cors (chỉ biết sống/chết, KHÔNG bắt được 404)</option>
+                <option value="custom">Proxy tùy chỉnh…</option>
+              </select>
+              <small>Chế độ “Chính xác” phát hiện được link 404/500. Chế độ “Nhanh” không đọc được mã HTTP nên trang 404 vẫn báo sống.</small>
+            </label>
+            <label class="proxy-field" id="proxyField" hidden>
+              CORS proxy tùy chỉnh
               <input type="text" id="proxy" placeholder="https://corsproxy.io/?url=" />
-              <small>Chèn URL đích vào cuối proxy. Để trống = chế độ no-cors (chỉ biết sống/chết).</small>
+              <small>Chèn URL đích (đã encode) vào cuối proxy.</small>
             </label>
           </div>
         </details>

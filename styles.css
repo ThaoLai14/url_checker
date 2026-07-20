@@ -175,6 +175,17 @@ button:active { transform: translateY(1px); }
   outline: none;
 }
 .options__grid input:focus { border-color: var(--brand); }
+.options__grid select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 14px;
+  outline: none;
+  font-family: inherit;
+}
+.options__grid select:focus { border-color: var(--brand); }
 
 /* Summary / donut */
 .donut-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
