@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>URL Checker — Kiểm tra URL sống / chết</title>
+  <meta name="description" content="Công cụ client-side kiểm tra một hoặc nhiều URL còn sống hay đã chết, kèm báo cáo chuyên nghiệp." />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔗</text></svg>" />
+</head>
+<body>
+  <div class="app">
+    <header class="hero">
+      <div class="hero__brand">
+        <span class="hero__logo">🔗</span>
+        <div>
+          <h1>URL Checker</h1>
+          <p class="hero__tagline">Kiểm tra URL <strong>sống</strong> hay <strong>chết</strong> — chạy hoàn toàn trong trình duyệt.</p>
+        </div>
+      </div>
+      <div class="hero__badge">100% Client-side · Không gửi dữ liệu đi đâu</div>
+    </header>
+
+    <main class="grid">
+      <!-- Input panel -->
+      <section class="card card--input">
+        <h2 class="card__title">1 · Nhập danh sách URL</h2>
+        <p class="hint">Mỗi URL một dòng. Có thể dán trực tiếp hoặc tải file <code>.txt</code>.</p>
+        <textarea id="urls" class="urls" spellcheck="false" placeholder="https://example.com&#10;https://github.com&#10;https://khong-ton-tai-abc123.xyz"></textarea>
+
+        <div class="toolbar">
+          <label class="file-btn">
+            📄 Tải file .txt
+            <input type="file" id="file" accept=".txt,text/plain" hidden />
+          </label>
+          <button id="sample" class="ghost" type="button">Dùng ví dụ</button>
+          <button id="clear" class="ghost" type="button">Xóa hết</button>
+          <span class="counter" id="counter">0 URL</span>
+        </div>
+
+        <details class="options">
+          <summary>⚙️ Tùy chọn nâng cao</summary>
+          <div class="options__grid">
+            <label>
+              Thời gian chờ (ms)
+              <input type="number" id="timeout" value="8000" min="1000" step="500" />
+            </label>
+            <label>
+              Số kết nối song song
+              <input type="number" id="concurrency" value="6" min="1" max="20" />
+            </label>
+            <label class="proxy-field">
+              CORS proxy (tùy chọn — để lấy đúng mã trạng thái HTTP)
+              <input type="text" id="proxy" placeholder="https://corsproxy.io/?url=" />
+              <small>Chèn URL đích vào cuối proxy. Để trống = chế độ no-cors (chỉ biết sống/chết).</small>
+            </label>
+          </div>
+        </details>
+
+        <button id="run" class="run" type="button">🚀 Bắt đầu kiểm tra</button>
+      </section>
+
+      <!-- Summary panel -->
+      <section class="card card--summary">
+        <h2 class="card__title">2 · Tổng quan</h2>
+        <div class="donut-wrap">
+          <div class="donut" id="donut" style="--alive:0; --dead:0; --unknown:0;">
+            <div class="donut__center">
+              <span id="donutPct">0%</span>
+              <small>sống</small>
+            </div>
+          </div>
+          <ul class="legend">
+            <li><span class="dot dot--alive"></span> Sống <b id="statAlive">0</b></li>
+            <li><span class="dot dot--dead"></span> Chết <b id="statDead">0</b></li>
+            <li><span class="dot dot--unknown"></span> Không rõ <b id="statUnknown">0</b></li>
+            <li><span class="dot dot--total"></span> Tổng <b id="statTotal">0</b></li>
+          </ul>
+        </div>
+        <div class="progress"><div class="progress__bar" id="progressBar"></div></div>
+        <p class="progress__label" id="progressLabel">Sẵn sàng.</p>
+
+        <div class="export">
+          <button id="exportHtml" class="ghost" type="button" disabled>⬇️ Báo cáo HTML</button>
+          <button id="exportCsv" class="ghost" type="button" disabled>⬇️ CSV</button>
+          <button id="exportJson" class="ghost" type="button" disabled>⬇️ JSON</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Results -->
+    <section class="card card--results">
+      <div class="results__head">
+        <h2 class="card__title">3 · Kết quả chi tiết</h2>
+        <div class="filters" id="filters">
+          <button class="chip is-active" data-filter="all" type="button">Tất cả</button>
+          <button class="chip" data-filter="alive" type="button">Sống</button>
+          <button class="chip" data-filter="dead" type="button">Chết</button>
+          <button class="chip" data-filter="unknown" type="button">Không rõ</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>URL</th>
+              <th>Trạng thái</th>
+              <th>Mã HTTP</th>
+              <th>Thời gian</th>
+              <th>Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr class="empty"><td colspan="6">Chưa có kết quả. Nhập URL và bấm “Bắt đầu kiểm tra”.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>Chạy 100% phía client · Không backend · Có thể mở offline. Mã nguồn tĩnh, dễ dàng host miễn phí.</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
